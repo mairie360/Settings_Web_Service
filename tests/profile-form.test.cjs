@@ -68,3 +68,10 @@ test('MAIR-1231 the local checks refuse a job title over one line or 100 charact
     { job_title: FIELD_MESSAGES.job_title, biography: FIELD_MESSAGES.biography });
   assert.deepEqual(validateProfile({ ...valid, job_title: 'Chef\nde service' }), { job_title: FIELD_MESSAGES.job_title });
 });
+
+test('MAIR-1258 the service is never sent: the BFF has no service field in SettingsProfilePatch', () => {
+  const confirmed = profile({ service: { id: 3, name: 'Voirie' } });
+  const changed = { ...confirmed, service: { id: 9, name: 'Finances' } };
+  assert.deepEqual(profilePatch(confirmed, changed), {});
+  assert.equal('service' in profilePatch(confirmed, { ...changed, first_name: 'Anne' }), false);
+});

@@ -125,7 +125,7 @@ test('MAIR-1125: the header names the agent and shows the second factor, read on
   assert.match(view.text(), /Paramètres du compte/);
   assert.deepEqual(allUpstream(), ['GET /settings/bootstrap', 'GET /settings/2fa'], 'one read of the second factor, after the bootstrap');
   await view.click((props, text, tag) => tag === 'button' && /^Sessions actives\s*0$/.test(text));
-  assert.match(view.html, /<h2[^>]*>Sessions actives<\/h2>/, 'the tile opens the Sessions tab');
+  assert.match(view.html, /<h2[^>]*>Sessions<\/h2>/, 'the tile opens the Sessions tab');
 });
 
 test('MAIR-1227: the shared header names the commune of the deployment, and the band tiles carry no aria-label', async () => {
@@ -135,7 +135,7 @@ test('MAIR-1227: the shared header names the commune of the deployment, and the 
   await view.waitFor(() => /Double authentification\s*Activée/.test(view.text()));
   assert.match(view.text(), /Saint-André/);
   assert.doesNotMatch(view.html, /aria-label="(Double authentification|Sessions actives|Nombre de sessions|Notifications) :/);
-  assert.match(view.html, /data-variant="underline"/);
+  assert.match(view.html, /data-variant="pill"/);
 });
 
 test('MAIR-1125: no attribute of any tab starts with a tab key (ZAP 10031 reads it as a reflected `?tab=` value)', async () => {
@@ -331,6 +331,9 @@ test('the first pass renders the loading state, the next one the profile form fi
     first_name: 'Anne Marie',
     last_name: 'Le Gall',
     email: 'anne.le-gall@mairie.test',
+    // lib 2.8.0 shows the role under the name; without a function the artifact reads « Agent ».
+    role: 'Agent',
+    service: undefined,
   });
   assert.equal(view.props('AppShell').isAdmin, false);
   assert.equal(typeof view.props('AppShell').onLogout, 'function');
@@ -374,11 +377,12 @@ test('MAIR-851: the sessions tab lists the sessions of the bootstrap, or their u
   await view.click('Sessions');
 
   assert.match(view.html, /<button id="settings-tab-sessions" role="tab" type="button" aria-selected="true"[^>]*tabindex="0"[^>]*>[^]*?<svg[^>]*aria-hidden="true"[^]*?Sessions<\/button>/);
-  // MAIR-892: the active sessions, « Cet appareil » for the session of the page, then the history.
-  assert.match(view.html, /<h2[^>]*>Sessions actives<\/h2>/);
-  assert.match(view.html, /<h2[^>]*>Historique des connexions<\/h2>/);
+  // MAIR-892 / MAIR-1258: one « Sessions » panel, the active sessions (« Cet appareil » for the session of the page)
+  // first, the history behind « Historique (n) ».
+  assert.match(view.html, /<h2[^>]*>Sessions<\/h2>/);
+  assert.doesNotMatch(view.html, /Historique des connexions/);
   assert.match(view.text(), /Cet appareil/);
-  assert.match(view.text(), /Chrome sur Windows/, 'the ended session of the history');
+  assert.match(view.text(), /Actives \(2\) Historique \(1\)/);
   const createdAt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
     .format(new Date('2026-09-15T08:00:00Z'));
   // MAIR-607: the shared SessionList renders one row per session (device, IP, creation, expiry, state).
@@ -389,6 +393,11 @@ test('MAIR-851: the sessions tab lists the sessions of the bootstrap, or their u
   assert.match(view.text(), /Chrome sur Android/); assert.match(view.text(), /198\.51\.100\.7/);
   assert.doesNotMatch(view.text(), /Mot de passe actuel/, 'the sessions left the security tab');
   assert.deepEqual(upstream(), ['GET /settings/bootstrap'], 'changing tab does not call the BFF');
+  // MAIR-1258: the history of the same panel, without another BFF call.
+  assert.doesNotMatch(view.text(), /Chrome sur Windows/);
+  await view.click('Historique (1)');
+  assert.match(view.text(), /Chrome sur Windows/, 'the ended session of the history');
+  assert.deepEqual(upstream(), ['GET /settings/bootstrap']);
 
   view.unmount();
   await renderLoadedPage(fixtures.bootstrap({ sessions: [], sources: { sessions: 'unavailable' } }));
@@ -591,16 +600,19 @@ test('the input constraints mirror the SettingsProfilePatch schema of the publis
   assert.equal(CURRENT_PASSWORD.maxLength, PROFILE_PATCH_SCHEMA.properties.current_password.maxLength);
 });
 
-test('the rendered inputs carry the contract constraints and their help text', async () => {
+test('MAIR-1258 the rendered inputs carry the contract constraints without the extra hints the artifact does not show', async () => {
   const html = await renderLoadedPage();
   // react-dom/server writes `maxLength` as such and escapes `<` / `>` in attribute values.
-  assert.match(html, /<input(?=[^>]*maxLength="64")(?=[^>]*pattern="\[\^&lt;&gt;\]\*")(?=[^>]*aria-describedby="settings-first_name-hint")[^>]*name="first_name"/);
+  assert.match(html, /<input(?=[^>]*maxLength="64")(?=[^>]*pattern="\[\^&lt;&gt;\]\*")(?=[^>]*required="")[^>]*name="first_name"/);
   assert.match(html, /<input(?=[^>]*maxLength="64")(?=[^>]*pattern="\[\^&lt;&gt;\]\*")[^>]*name="last_name"/);
   assert.match(html, /<input(?=[^>]*type="email")(?=[^>]*maxLength="320")[^>]*name="email"/);
   assert.doesNotMatch(html, /<input[^>]*type="email"[^>]*pattern=/);
-  assert.match(html, /<input(?=[^>]*type="tel")(?=[^>]*maxLength="32")(?=[^>]*pattern="\(\\\+\?\[\\d\\s\.\\\(\\\)\\-\]\+\)\?")[^>]*aria-describedby="settings-phone-hint"[^>]*name="phone"/);
-  assert.match(html, /<p id="settings-phone-hint"[^>]*>Visible par tous les agents de la mairie \(usage professionnel\)\. Chiffres, espaces, points, tirets et parenthèses, avec un \+ initial facultatif \(32 caractères maximum\)\.<\/p>/);
-  assert.match(html, /<p id="settings-first_name-hint"[^>]*>64 caractères maximum, sans &lt; ni &gt;\.<\/p>/);
+  assert.match(html, /<input(?=[^>]*type="tel")(?=[^>]*maxLength="32")(?=[^>]*pattern="\(\\\+\?\[\\d\\s\.\\\(\\\)\\-\]\+\)\?")[^>]*name="phone"/);
+  assert.doesNotMatch(html, /settings-(first_name|last_name|phone)-hint/);
+  assert.doesNotMatch(html, /64 caractères maximum, sans|Chiffres, espaces, points, tirets/);
+  // Who sees the phone (GDPR decision) is said once, by the card.
+  assert.match(html, /Ces informations sont visibles par les autres agents de la mairie\./);
+  assert.match(html, /<p id="settings-biography-hint"[^>]*>1000 caractères maximum\.<\/p>/);
   assert.equal(passwordInputs().length, 0);
 });
 
@@ -805,6 +817,42 @@ test('MAIR-1231: the profile shows the stored photo and the read-only service, t
   assert.match(view.html, /Glisser un fichier ou/, 'the photo field is empty again');
 });
 
+test('MAIR-1258 business journey: edit the profile, save, then read back the values, the directory preview and the account band', async () => {
+  const body = fixtures.bootstrap();
+  body.profile = fixtures.profile({ job_title: null, biography: null, has_photo: false, service: { id: 3, name: 'Voirie' } });
+  await renderLoadedPage(body);
+  const card = () => `<${view.html.match(/data-testid="settings-directory-card"[^]*?<\/span><\/div>/)?.[0] ?? ''}`;
+  // Before: two columns (photo card, then the information card), the preview and the band say « Agent · Voirie ».
+  assert.ok(view.html.indexOf('>Photo de profil</h2>') < view.html.indexOf('>Informations personnelles</h2>'));
+  assert.match(view.html, /Formats acceptés : JPG, PNG\. Taille max : 2 Mo\./);
+  assert.match(view.html, /Aperçu dans l’annuaire/);
+  assert.match(stripTags(card()), /Anne Marie Le GallAgent · Voirie/);
+  assert.match(view.text(), /Agent · Voirie · anne\.le-gall@mairie\.test/);
+
+  // Edit: the preview follows the draft before anything is saved.
+  await view.fire((props) => props.name === 'first_name', 'onChange', { target: { value: 'Anne' } });
+  await view.fire((props) => props.name === 'job_title', 'onChange', { target: { value: 'Cheffe de service' } });
+  await view.fire((props) => props.name === 'biography', 'onChange', { target: { value: 'Voirie.' } });
+  await view.waitFor((html) => /3 champs modifiés\./.test(html));
+  assert.match(stripTags(card()), /Anne Le GallCheffe de service · Voirie/);
+  assert.match(view.html, /<p id="settings-biography-hint"[^>]*>1000 caractères maximum \(7 \/ 1000\)\.<\/p>/);
+  assert.match(view.html, /data-m360-component="FormActions"[^>]*data-dirty="true"[^>]*data-sticky="true"/);
+
+  // Save, then read back what the BFF confirmed.
+  const saved = fixtures.profile({ first_name: 'Anne', job_title: 'Cheffe de service', biography: 'Voirie.', has_photo: false, service: { id: 3, name: 'Voirie' } });
+  bffSettings.on('PATCH', '/settings/profile', { body: saved });
+  await view.fire(profileForm, 'onSubmit');
+  await view.waitFor((html) => html.includes('Votre profil a été enregistré.'));
+  assert.deepEqual(journeyRequests().at(-1).body, { first_name: 'Anne', job_title: 'Cheffe de service', biography: 'Voirie.' });
+  assert.match(view.html, /<input[^>]*name="first_name"[^>]*value="Anne"/);
+  assert.match(view.html, /<input[^>]*name="job_title"[^>]*value="Cheffe de service"/);
+  assert.match(stripTags(card()), /Anne Le GallCheffe de service · Voirie/);
+  assert.match(view.text(), /Cheffe de service · Voirie · anne\.le-gall@mairie\.test/);
+  assert.equal(view.props('AppShell').user.role, 'Cheffe de service');
+  assert.match(view.html, /Aucune modification à enregistrer\./);
+  assert.match(view.html, /data-m360-component="FormActions"[^>]*data-dirty="false"/);
+});
+
 test('MAIR-1231: a refused photo keeps the saved fields and is explained under the photo field', async () => {
   const body = fixtures.bootstrap();
   body.profile = fixtures.profile({ has_photo: true });
@@ -860,4 +908,81 @@ test('MAIR-1230: a refused search says it is unavailable and leaves the settings
 
   assert.match(view.html, /<h1[^>]*>Anne Marie Le Gall<\/h1>/);
   assert.match(view.html, /value="Anne Marie"/);
+});
+
+test('MAIR-1258 (29/11 pass) Security: score row, second factor row, password help, passkeys bar and rows', async t => {
+  // A browser with WebAuthn, or the section offers no « Créer une passkey ».
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const createdWindow = globalThis.window === undefined;
+  if (createdWindow) globalThis.window = {};
+  const hadCredential = 'PublicKeyCredential' in globalThis.window;
+  globalThis.window.PublicKeyCredential = function PublicKeyCredential() {};
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { ...(previousNavigator?.value ?? {}), credentials: {} } });
+  t.after(() => {
+    if (createdWindow) delete globalThis.window; else if (!hadCredential) delete globalThis.window.PublicKeyCredential;
+    if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator); else delete globalThis.navigator;
+  });
+  await renderLoadedPage();
+  await view.click('Sécurité');
+  await view.waitFor(html => html.includes('Codes de secours restants') && html.includes('Ordinateur de la mairie'));
+  const dom = new (require('jsdom').JSDOM)(view.html);
+  try {
+    const document = dom.window.document;
+    // Score « bar · 2/3 · Correct » on one row (second factor on, alerts off, two active sessions), not in the panel header.
+    const score = document.querySelector('[data-protection-score]');
+    assert.equal(score.getAttribute('data-protection-score'), '2');
+    assert.ok(score.querySelector('[role="progressbar"]'));
+    assert.match(score.textContent, /2\/3/);
+    assert.match(score.textContent, /Correct/);
+    assert.equal(score.querySelector('[data-m360-component~="StatusPill"]').getAttribute('data-tone'), 'primary');
+    assert.equal(document.querySelector('.settings-protection > header').textContent.includes('Correct'), false);
+    // Second factor: « Activée » and the remaining codes share one row, then the two buttons.
+    const factor = document.querySelector('[data-two-factor-status]');
+    assert.match(factor.textContent, /Activée/);
+    assert.match(factor.textContent, /Codes de secours restants : 8 sur 10/);
+    assert.ok([...document.querySelectorAll('.settings-two-factor button')].some(button => button.textContent.includes('Régénérer les codes de secours')));
+    assert.ok([...document.querySelectorAll('.settings-two-factor button')].some(button => button.textContent.includes('Désactiver')));
+    // Password: the current one alone, then the new one (with the help) beside its confirmation.
+    const pair = document.querySelector('[data-password-pair]');
+    const inputs = [...pair.querySelectorAll('input')].map(input => input.id);
+    assert.deepEqual(inputs, ['settings-password-next', 'settings-password-confirmation']);
+    assert.match(pair.firstElementChild.textContent, /8 caractères minimum\. Évitez les mots de passe courants/);
+    assert.doesNotMatch(pair.lastElementChild.textContent, /caractères minimum/);
+    // Passkeys: the create button in a bar above the table, not in the header; the name carries its key chip.
+    const passkeys = document.querySelector('.settings-passkeys');
+    const bar = passkeys.querySelector('[data-passkey-bar]');
+    assert.ok(bar);
+    assert.ok(bar.compareDocumentPosition(passkeys.querySelector('table')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(passkeys.querySelector('header [data-passkey-bar]'), null);
+    assert.ok(passkeys.querySelector('tbody td [data-m360-component~="IconChip"]'));
+  } finally { dom.window.close(); }
+});
+
+test('MAIR-1258 (29/11 pass) Sessions: the « Autres appareils connectés » chip is orange only while other devices are connected', async () => {
+  const live = { expires_at: '2099-09-22T08:00:00Z' };
+  const twoSessions = [fixtures.session('s-1', live), fixtures.session('s-2', { ...live, device_info: 'Chrome sur Android', ip_address: '198.51.100.7' })];
+  await renderLoadedPage(fixtures.bootstrap({ sessions: twoSessions }));
+  await view.click('Sessions');
+  const chipOf = html => {
+    const dom = new (require('jsdom').JSDOM)(html);
+    try {
+      const card = [...dom.window.document.querySelectorAll('[data-m360-component~="MetricCard"]')].find(element => element.textContent.includes('Autres appareils connectés'));
+      return card.querySelector('[data-m360-component~="IconChip"]').getAttribute('style');
+    } finally { dom.window.close(); }
+  };
+  assert.match(chipOf(view.html), /--mairie-warning-text/, 'one other device: warning chip');
+  view.unmount();
+  await renderLoadedPage(fixtures.bootstrap({ sessions: [fixtures.session('s-1', live)] }));
+  await view.click('Sessions');
+  assert.doesNotMatch(chipOf(view.html), /--mairie-warning-text/, 'this device alone: neutral chip');
+});
+
+test('MAIR-1258 (29/11 pass) Notifications: each notification type chip takes the colour of its module', async () => {
+  await renderLoadedPage();
+  await view.click('Notifications');
+  const dom = new (require('jsdom').JSDOM)(view.html);
+  try {
+    const chips = [...dom.window.document.querySelectorAll('.settings-notifications-types [data-m360-component~="IconChip"][data-tone="module"]')];
+    assert.deepEqual(chips.map(chip => chip.getAttribute('style').match(/--mairie-module-([a-z]+)/)?.[1]), ['messaging', 'projects', 'calendar', 'dashboard']);
+  } finally { dom.window.close(); }
 });

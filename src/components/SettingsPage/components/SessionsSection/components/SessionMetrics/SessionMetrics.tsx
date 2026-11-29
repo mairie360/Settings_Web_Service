@@ -20,7 +20,9 @@ export const SessionMetrics = ({ active, others, history }: SessionMetricsProps)
     {/* MetricCard names its section after the label: no label starts with « sessions », the value of `?tab=sessions`,
         which ZAP's passive rule 10031 would read as reflected input. */}
     <MetricCard layout="inline" icon={MonitorSmartphone} label="Connexions actives" value={shown(active)} />
-    <MetricCard layout="inline" icon={LogOut} iconTone="module" iconColor="var(--mairie-warning-text)" label="Autres appareils connectés" value={shown(others)} />
+    {/* MAIR-1258 (29/11 pass): the chip turns orange (warning) only while other devices are connected. */}
+    {others ? <MetricCard layout="inline" icon={LogOut} iconTone="module" iconColor="var(--mairie-warning-text)" label="Autres appareils connectés" value={shown(others)} data-warning="" />
+      : <MetricCard layout="inline" icon={LogOut} label="Autres appareils connectés" value={shown(others)} />}
     <MetricCard layout="inline" icon={Clock} label="Historique des sessions" value={shown(history)} />
     <MetricCard layout="inline" icon={Globe} label="Localisation de cet appareil" value="Non disponible" />
   </div>

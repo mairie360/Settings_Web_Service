@@ -68,3 +68,14 @@ test('MAIR-1258 parsed layout policy keeps the artifact profile on two columns, 
   assert.equal(declaration('.settings-tabs [role="tablist"]', 'width'), 'fit-content');
   assert.equal(declaration('.settings-page', 'max-width'), '1440px');
 });
+
+test('MAIR-1258 (29/11 pass) panels keep 24 px inner margins and the passkeys table sentence-case headers and 62 px rows', () => {
+  const { declaration } = policy();
+  assert.equal(declaration('.settings-page [data-m360-component~="Panel"] > header', 'padding-inline'), 'var(--mairie-space-l)');
+  assert.equal(declaration('.settings-page [data-m360-component~="Panel"] > header', 'padding-top'), 'var(--mairie-space-l)');
+  assert.equal(declaration('.settings-page [data-m360-component~="Panel"] > header + div[class*="px-5"]', 'padding-inline'), 'var(--mairie-space-l)');
+  assert.equal(declaration('.settings-page [data-m360-component~="Panel"] > header + div[class*="px-5"]', 'padding-bottom'), 'var(--mairie-space-l)');
+  assert.equal(declaration('.settings-passkeys thead th', 'text-transform'), 'none');
+  assert.equal(declaration('.settings-passkeys tbody td', 'height'), '62px');
+  assert.equal(declaration('.settings-protection-score [data-m360-component~="ProgressMeter"] > :first-child', 'clip-path'), 'inset(50%)');
+});

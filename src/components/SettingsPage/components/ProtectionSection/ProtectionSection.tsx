@@ -19,10 +19,11 @@ export function protectionScore({ twoFactorEnabled, loginAlerts, activeSessions 
   return [twoFactorEnabled === true, loginAlerts === true, activeSessions !== null && activeSessions <= MAX_ACTIVE_SESSIONS].filter(Boolean).length;
 }
 
+// MAIR-1258 (29/11 pass): the artifact's pill tones, neutral → accent → success.
 const verdicts = [
-  { label: "À renforcer", tone: "danger" },
-  { label: "À renforcer", tone: "danger" },
-  { label: "Correct", tone: "warning" },
+  { label: "À renforcer", tone: "neutral" },
+  { label: "À renforcer", tone: "neutral" },
+  { label: "Correct", tone: "primary" },
   { label: "Bien protégé", tone: "success" },
 ] as const;
 
@@ -35,10 +36,15 @@ export const ProtectionSection = (props: ProtectionSectionProps) => {
   const verdict = verdicts[score];
   const sessions = props.activeSessions;
   return (
-    <Panel icon={ShieldCheck} title="Protection du compte" description="Trois réglages protègent votre compte." className="settings-protection"
-      action={<StatusPill label={verdict.label} tone={verdict.tone} dot />}>
+    <Panel icon={ShieldCheck} title="Protection du compte" description="Trois réglages protègent votre compte." className="settings-protection">
       <div className="space-y-4">
-        <ProgressMeter label={`Score de protection : ${score} sur 3`} value={Math.round((score / 3) * 100)} tone={verdict.tone} showValue={false} />
+        {/* MAIR-1258 (29/11 pass): one score row « bar · 2/3 · pill », as in the artifact; the meter keeps its label for
+            screen readers only (`.settings-protection-score` in globals.css). */}
+        <div className="settings-protection-score flex items-center gap-3" data-protection-score={score}>
+          <ProgressMeter className="min-w-0 flex-1" label={`Score de protection : ${score} sur 3`} value={Math.round((score / 3) * 100)} showValue={false} />
+          <Body as="span" weight="semibold" aria-hidden="true">{score}/3</Body>
+          <StatusPill label={verdict.label} tone={verdict.tone} dot />
+        </div>
         <Help>Double authentification activée, alertes de connexion activées, au plus {MAX_ACTIVE_SESSIONS} sessions actives.</Help>
         <div className="flex flex-wrap items-center gap-3">
           <IconChip icon={MonitorSmartphone} />

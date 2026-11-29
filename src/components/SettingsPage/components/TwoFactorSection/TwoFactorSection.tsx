@@ -50,8 +50,11 @@ export const TwoFactorSection = ({ onNotify, onStatus }: TwoFactorSectionProps) 
       className="settings-two-factor">
       {status ? (
         <div className="space-y-3">
-          <StatusPill label={status.enabled ? "Activée" : "Désactivée"} tone={status.enabled ? "success" : "neutral"} dot />
-          {status.enabled ? <Help>Codes de secours restants : {status.backup_codes_remaining} sur 10</Help> : null}
+          {/* MAIR-1258 (29/11 pass): the pill and the remaining codes share one row, as in the artifact. */}
+          <div className="flex flex-wrap items-center gap-2" data-two-factor-status>
+            <StatusPill label={status.enabled ? "Activée" : "Désactivée"} tone={status.enabled ? "success" : "neutral"} dot />
+            {status.enabled ? <Help>Codes de secours restants : {status.backup_codes_remaining} sur 10</Help> : null}
+          </div>
           {imposed ? <InfoAlert title="Votre mairie impose la double authentification." /> : null}
           <div className="flex flex-wrap gap-2">
             {status.enabled ? <>

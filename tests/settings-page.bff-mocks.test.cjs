@@ -909,3 +909,80 @@ test('MAIR-1230: a refused search says it is unavailable and leaves the settings
   assert.match(view.html, /<h1[^>]*>Anne Marie Le Gall<\/h1>/);
   assert.match(view.html, /value="Anne Marie"/);
 });
+
+test('MAIR-1258 (29/11 pass) Security: score row, second factor row, password help, passkeys bar and rows', async t => {
+  // A browser with WebAuthn, or the section offers no « Créer une passkey ».
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const createdWindow = globalThis.window === undefined;
+  if (createdWindow) globalThis.window = {};
+  const hadCredential = 'PublicKeyCredential' in globalThis.window;
+  globalThis.window.PublicKeyCredential = function PublicKeyCredential() {};
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { ...(previousNavigator?.value ?? {}), credentials: {} } });
+  t.after(() => {
+    if (createdWindow) delete globalThis.window; else if (!hadCredential) delete globalThis.window.PublicKeyCredential;
+    if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator); else delete globalThis.navigator;
+  });
+  await renderLoadedPage();
+  await view.click('Sécurité');
+  await view.waitFor(html => html.includes('Codes de secours restants') && html.includes('Ordinateur de la mairie'));
+  const dom = new (require('jsdom').JSDOM)(view.html);
+  try {
+    const document = dom.window.document;
+    // Score « bar · 2/3 · Correct » on one row (second factor on, alerts off, two active sessions), not in the panel header.
+    const score = document.querySelector('[data-protection-score]');
+    assert.equal(score.getAttribute('data-protection-score'), '2');
+    assert.ok(score.querySelector('[role="progressbar"]'));
+    assert.match(score.textContent, /2\/3/);
+    assert.match(score.textContent, /Correct/);
+    assert.equal(score.querySelector('[data-m360-component~="StatusPill"]').getAttribute('data-tone'), 'primary');
+    assert.equal(document.querySelector('.settings-protection > header').textContent.includes('Correct'), false);
+    // Second factor: « Activée » and the remaining codes share one row, then the two buttons.
+    const factor = document.querySelector('[data-two-factor-status]');
+    assert.match(factor.textContent, /Activée/);
+    assert.match(factor.textContent, /Codes de secours restants : 8 sur 10/);
+    assert.ok([...document.querySelectorAll('.settings-two-factor button')].some(button => button.textContent.includes('Régénérer les codes de secours')));
+    assert.ok([...document.querySelectorAll('.settings-two-factor button')].some(button => button.textContent.includes('Désactiver')));
+    // Password: the current one alone, then the new one (with the help) beside its confirmation.
+    const pair = document.querySelector('[data-password-pair]');
+    const inputs = [...pair.querySelectorAll('input')].map(input => input.id);
+    assert.deepEqual(inputs, ['settings-password-next', 'settings-password-confirmation']);
+    assert.match(pair.firstElementChild.textContent, /8 caractères minimum\. Évitez les mots de passe courants/);
+    assert.doesNotMatch(pair.lastElementChild.textContent, /caractères minimum/);
+    // Passkeys: the create button in a bar above the table, not in the header; the name carries its key chip.
+    const passkeys = document.querySelector('.settings-passkeys');
+    const bar = passkeys.querySelector('[data-passkey-bar]');
+    assert.ok(bar);
+    assert.ok(bar.compareDocumentPosition(passkeys.querySelector('table')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(passkeys.querySelector('header [data-passkey-bar]'), null);
+    assert.ok(passkeys.querySelector('tbody td [data-m360-component~="IconChip"]'));
+  } finally { dom.window.close(); }
+});
+
+test('MAIR-1258 (29/11 pass) Sessions: the « Autres appareils connectés » chip is orange only while other devices are connected', async () => {
+  const live = { expires_at: '2099-09-22T08:00:00Z' };
+  const twoSessions = [fixtures.session('s-1', live), fixtures.session('s-2', { ...live, device_info: 'Chrome sur Android', ip_address: '198.51.100.7' })];
+  await renderLoadedPage(fixtures.bootstrap({ sessions: twoSessions }));
+  await view.click('Sessions');
+  const chipOf = html => {
+    const dom = new (require('jsdom').JSDOM)(html);
+    try {
+      const card = [...dom.window.document.querySelectorAll('[data-m360-component~="MetricCard"]')].find(element => element.textContent.includes('Autres appareils connectés'));
+      return card.querySelector('[data-m360-component~="IconChip"]').getAttribute('style');
+    } finally { dom.window.close(); }
+  };
+  assert.match(chipOf(view.html), /--mairie-warning-text/, 'one other device: warning chip');
+  view.unmount();
+  await renderLoadedPage(fixtures.bootstrap({ sessions: [fixtures.session('s-1', live)] }));
+  await view.click('Sessions');
+  assert.doesNotMatch(chipOf(view.html), /--mairie-warning-text/, 'this device alone: neutral chip');
+});
+
+test('MAIR-1258 (29/11 pass) Notifications: each notification type chip takes the colour of its module', async () => {
+  await renderLoadedPage();
+  await view.click('Notifications');
+  const dom = new (require('jsdom').JSDOM)(view.html);
+  try {
+    const chips = [...dom.window.document.querySelectorAll('.settings-notifications-types [data-m360-component~="IconChip"][data-tone="module"]')];
+    assert.deepEqual(chips.map(chip => chip.getAttribute('style').match(/--mairie-module-([a-z]+)/)?.[1]), ['messaging', 'projects', 'calendar', 'dashboard']);
+  } finally { dom.window.close(); }
+});

@@ -214,3 +214,13 @@ body {
   .settings-security-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
   .settings-profile-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* MAIR-1258 (29/11 pass), as in the artifact. Panels: 24 px inner margins (the lib Panel uses 20 px; a flush panel
+   keeps none). */
+.settings-page [data-m360-component~="Panel"] > header { padding-inline: var(--mairie-space-l); padding-top: var(--mairie-space-l); }
+.settings-page [data-m360-component~="Panel"] > header + div[class*="px-5"] { padding-inline: var(--mairie-space-l); padding-bottom: var(--mairie-space-l); }
+/* Protection score: the meter's label stays for screen readers only, the row reads « bar · 2/3 · pill ». */
+.settings-protection-score [data-m360-component~="ProgressMeter"] > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Passkeys: sentence-case headers, 62 px rows with the key chip. */
+.settings-passkeys thead th { text-transform: none; letter-spacing: normal; }
+.settings-passkeys tbody td { height: 62px; }

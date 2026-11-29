@@ -1,7 +1,7 @@
 "use client";
 import { KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { ConfirmModal, CreatePasskeyButton, DataTable, DateTime, DeleteButton, Panel, Text } from "@mairie360/lib-components/primitives";
+import { Body, ConfirmModal, CreatePasskeyButton, DataState, DataTable, DateTime, DeleteButton, IconChip, Panel, Text } from "@mairie360/lib-components/primitives";
 
 import { deletePasskey, loadPasskeys } from '@/lib/settings-api';
 import type { SettingsPasskey } from '@/lib/settings-api';
@@ -61,21 +61,23 @@ export const PasskeysSection = ({ onNotify, onFailure }: PasskeysSectionProps) =
         {refused ? <Text tone="muted"> Votre mairie n’autorise pas les passkeys.</Text> : null}
         {!supported ? <Text tone="muted"> Ce navigateur ne permet pas de créer une passkey.</Text> : null}
       </>}
-      action={supported && !refused && state === "ready" ? <CreatePasskeyButton onClick={() => setAdding(true)} /> : undefined}
-      state={state === "ready" ? (rows.length ? "default" : "empty") : state}
-      stateProps={{ onRetry: () => void read(), title: state === "ready" ? "Aucune passkey" : state === "unavailable" ? "Passkeys indisponibles" : undefined,
-        description: state === "ready" ? "Ajoutez une passkey pour vous connecter sans mot de passe." : undefined }}>
+      state={state === "ready" ? "default" : state}
+      stateProps={{ onRetry: () => void read(), title: state === "unavailable" ? "Passkeys indisponibles" : undefined }}>
+      {/* MAIR-1258 (29/11 pass): « Créer une passkey » above the table, on the right, also over the empty state. */}
+      {supported && !refused ? <div className="mb-4 flex justify-end" data-passkey-bar><CreatePasskeyButton onClick={() => setAdding(true)} /></div> : null}
       {rows.length ? (
         <DataTable<SettingsPasskey> label="Vos passkeys" rows={rows} rowKey={(passkey) => String(passkey.id)}
           columns={[
-            { key: "label", header: "Nom", cell: (passkey) => passkey.label },
+            { key: "label", header: "Nom", cell: (passkey) => (
+              <span className="flex min-w-0 items-center gap-2.5"><IconChip icon={KeyRound} /><Body as="span" weight="semibold" className="truncate">{passkey.label}</Body></span>
+            ) },
             { key: "provider", header: "Gestionnaire", cell: (passkey) => passkey.provider ?? "Inconnu" },
             { key: "created", header: "Ajoutée le", cell: (passkey) => <DateTime value={passkey.created_at} /> },
             { key: "used", header: "Dernière utilisation", cell: (passkey) => passkey.last_used_at ? <DateTime value={passkey.last_used_at} /> : "Jamais" },
             { key: "actions", header: "Actions", hideHeader: true, align: "end",
               cell: (passkey) => <DeleteButton size="s" variant="outline" label="Supprimer" aria-label={`Supprimer la passkey ${passkey.label}`} onClick={() => setRemoving(passkey)} /> },
           ]} />
-      ) : null}
+      ) : <DataState size="s" state="empty" title="Aucune passkey" description="Ajoutez une passkey pour vous connecter sans mot de passe." />}
     </Panel>
       <AddPasskeyDialog open={adding} onClose={() => setAdding(false)}
         onAdded={(passkey) => { setAdding(false); onNotify(`Passkey « ${passkey.label} » ajoutée.`); void read(); }}
